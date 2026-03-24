@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Memory Game Final</title>
+
+<style>
+body {
+    text-align: center;
+    font-family: Arial;
+    background: linear-gradient(135deg, #ff6a00, #ee0979);
+    color: white;
+}
+
+.controls { margin: 10px; }
+
+select, button {
+    padding: 8px 15px;
+    border-radius: 10px;
+    border: none;
+    margin: 5px;
+    cursor: pointer;
+}
+
+button {
+    background: #00c9ff;
+    color: white;
+}
+
+.grid {
+    display: grid;
+    gap: 10px;
+    justify-content: center;
+    margin-top: 15px;
+}
+
+.card {
+    width: 70px;
+    height: 70px;
+    font-size: 24px;
+    border-radius: 12px;
+    cursor: pointer;
+    background: white;
+    color: black;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.card:hover { transform: scale(1.1); }
+
+.flipped { background: #4caf50; color: white; }
+.matched { background: #2196f3; color: white; }
+
+.popup, .startOverlay {
+    position: fixed;
+    top:0; left:0; right:0; bottom:0;
+    display:none;
+    justify-content:center;
+    align-items:center;
+    background: rgba(0,0,0,0.7);
+}
+
+.popup-box {
+    background:white;
+    color:black;
+    padding:30px;
+    border-radius:15px;
+}
+
+.startOverlay h1 {
+    font-size: 80px;
+}
+
+@media (max-width: 500px) {
+    .card {
+        width: 60px;
+        height: 60px;
+        font-size: 20px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<h1>🔥 Memory Game</h1>
+
+<div class="controls">
+<select id="level">
+<option value="easy">Easy (4x4)</option>
+<option value="medium">Medium (4x6)</option>
+<option value="hard">Hard (6x6)</option>
+</select>
+
+<button onclick="startWithAnimation()">Start</button>
+<button onclick="resetGame()">Reset</button>
+</div>
+
+<div>
+⏱ <span id="time">0</span>s |
+🏆 <span id="score">0</span>
+</div>
+
+<div class="grid" id="grid"></div>
+
+<!-- START -->
+<div class="startOverlay" id="startOverlay">
+    <h1 id="countdown">3</h1>
+</div>
+
+<!-- POPUP -->
+<div class="popup" id="popup">
+  <div class="popup-box">
+    <h2 id="result"></h2>
+    <button onclick="closePopup()">Play Again</button>
+  </div>
+</div>
+
+<script>
+
+let cards=[], first=null, second=null, lock=false;
+let time=0, score=0, timer;
+
+// 🔊 SOUND (beep)
+function playBeep(freq = 500, duration = 100){
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const oscillator = audioCtx.createOscillator();
+    const gainNode = audioCtx.createGain();
+
+    oscillator.connect(gainNode);
+    gainNode.connect(audioCtx.destination);
+
+    oscillator.type = "sine";
+    oscillator.frequency.value = freq;
+
+    oscillator.start();
+
+    gainNode.gain.exponentialRampToValueAtTime(
+        0.00001,
+        audioCtx.currentTime + duration / 1000
+    );
+}
+
+function getSymbols(count){
+    let base = ["🍎","🍍","🍇","🍓","🍒","🥝","🍉","🍋","🍑","🍈"];
+    let arr = base.slice(0,count/2);
+    return [...arr, ...arr];
+}
+
+function shuffle(a){ return a.sort(()=>Math.random()-0.5); }
+
+// 🎮 START ANIMATION
+function startWithAnimation(){
+    let overlay = document.getElementById("startOverlay");
+    let text = document.getElementById("countdown");
+
+    overlay.style.display = "flex";
+    let count = 3;
+
+    let interval = setInterval(()=>{
+        text.innerText = count;
+        count--;
+
+        if(count < 0){
+            clearInterval(interval);
+            overlay.style.display = "none";
+            startGame();
+        }
+    },1000);
+}
+
+// 🔥 FIXED GRID SYSTEM
+function startGame(){
+
+    let level = document.getElementById("level").value;
+
+    let total, cols;
+
+    if(level === "easy"){
+        total = 16;
+        cols = 4;
+    }
+    else if(level === "medium"){
+        total = 24;
+        cols = 6; // ✅ FIX
+    }
+    else{
+        total = 36;
+        cols = 6;
+    }
+
+    cards = shuffle(getSymbols(total));
+
+    let grid = document.getElementById("grid");
+    grid.style.gridTemplateColumns = `repeat(${cols}, 70px)`; // ✅ FIX
+    grid.innerHTML="";
+
+    cards.forEach((sym)=>{
+        let c = document.createElement("div");
+        c.classList.add("card");
+        c.onclick = ()=>flip(c, sym);
+        grid.appendChild(c);
+    });
+
+    score=0;
+    time=0;
+    document.getElementById("score").innerText=0;
+    startTimer();
+}
+
+function startTimer(){
+    clearInterval(timer);
+    timer = setInterval(()=>{
+        time++;
+        document.getElementById("time").innerText=time;
+    },1000);
+}
+
+function flip(card,sym){
+
+    playBeep(600,100); // 🔊 always
+
+    if(lock || card.innerText!=="") return;
+
+    card.innerText=sym;
+    card.classList.add("flipped");
+
+    if(!first){ first=card; return; }
+
+    second=card;
+    lock=true;
+
+    if(first.innerText===second.innerText){
+
+        playBeep(900,200);
+
+        first.classList.add("matched");
+        second.classList.add("matched");
+
+        score+=10;
+        document.getElementById("score").innerText=score;
+
+        checkWin();
+        resetTurn();
+
+    } else {
+
+        playBeep(200,300);
+
+        setTimeout(()=>{
+            first.innerText="";
+            second.innerText="";
+            first.classList.remove("flipped");
+            second.classList.remove("flipped");
+            resetTurn();
+        },700);
+    }
+}
+
+function resetTurn(){
+    first=null;
+    second=null;
+    lock=false;
+}
+
+function checkWin(){
+    if(document.querySelectorAll(".matched").length === cards.length){
+        clearInterval(timer);
+
+        playBeep(1200,400);
+
+        showPopup("🎉 You Win! Score: "+score+" | Time: "+time+"s");
+    }
+}
+
+function showPopup(txt){
+    document.getElementById("result").innerText=txt;
+    document.getElementById("popup").style.display="flex";
+}
+
+function closePopup(){
+    document.getElementById("popup").style.display="none";
+    resetGame();
+}
+
+function resetGame(){
+    document.getElementById("grid").innerHTML="";
+    clearInterval(timer);
+}
+
+</script>
+
+</body>
+</html>
