@@ -67,16 +67,15 @@ button {
     border-radius:15px;
 }
 
-.startOverlay h1 {
-    font-size: 80px;
-}
+.startOverlay h1 { font-size: 80px; }
 
-@media (max-width: 500px) {
-    .card {
-        width: 60px;
-        height: 60px;
-        font-size: 20px;
-    }
+#leaderboardList { text-align:left; }
+.leader-item {
+    background:#f1f1f1;
+    color:black;
+    padding:8px;
+    border-radius:8px;
+    margin:5px 0;
 }
 </style>
 </head>
@@ -94,6 +93,7 @@ button {
 
 <button onclick="startWithAnimation()">Start</button>
 <button onclick="resetGame()">Reset</button>
+<button onclick="openLeaderboard()">Leaderboard</button>
 </div>
 
 <div>
@@ -103,12 +103,10 @@ button {
 
 <div class="grid" id="grid"></div>
 
-<!-- START -->
 <div class="startOverlay" id="startOverlay">
     <h1 id="countdown">3</h1>
 </div>
 
-<!-- POPUP -->
 <div class="popup" id="popup">
   <div class="popup-box">
     <h2 id="result"></h2>
@@ -116,30 +114,46 @@ button {
   </div>
 </div>
 
+<!-- Leaderboard -->
+<div class="popup" id="leaderboardPopup">
+  <div class="popup-box">
+    <h2>🏆 Leaderboard</h2>
+    <div id="leaderboardList"></div>
+    <button onclick="closeLeaderboard()">Close</button>
+  </div>
+</div>
+
 <script>
 
-let cards=[], first=null, second=null, lock=false;
-let time=0, score=0, timer;
+// 🔊 SOUND ENGINE
+let audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 
-// 🔊 SOUND (beep)
 function playBeep(freq = 500, duration = 100){
-    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if(audioCtx.state === "suspended"){
+        audioCtx.resume();
+    }
+
     const oscillator = audioCtx.createOscillator();
     const gainNode = audioCtx.createGain();
 
     oscillator.connect(gainNode);
     gainNode.connect(audioCtx.destination);
 
-    oscillator.type = "sine";
     oscillator.frequency.value = freq;
-
     oscillator.start();
 
+    gainNode.gain.setValueAtTime(1, audioCtx.currentTime);
     gainNode.gain.exponentialRampToValueAtTime(
         0.00001,
         audioCtx.currentTime + duration / 1000
     );
+
+    oscillator.stop(audioCtx.currentTime + duration / 1000);
 }
+
+// GAME LOGIC
+let cards=[], first=null, second=null, lock=false;
+let time=0, score=0, timer;
 
 function getSymbols(count){
     let base = ["🍎","🍍","🍇","🍓","🍒","🥝","🍉","🍋","🍑","🍈"];
@@ -149,8 +163,9 @@ function getSymbols(count){
 
 function shuffle(a){ return a.sort(()=>Math.random()-0.5); }
 
-// 🎮 START ANIMATION
 function startWithAnimation(){
+    audioCtx.resume();
+
     let overlay = document.getElementById("startOverlay");
     let text = document.getElementById("countdown");
 
@@ -169,30 +184,19 @@ function startWithAnimation(){
     },1000);
 }
 
-// 🔥 FIXED GRID SYSTEM
 function startGame(){
 
     let level = document.getElementById("level").value;
-
     let total, cols;
 
-    if(level === "easy"){
-        total = 16;
-        cols = 4;
-    }
-    else if(level === "medium"){
-        total = 24;
-        cols = 6; // ✅ FIX
-    }
-    else{
-        total = 36;
-        cols = 6;
-    }
+    if(level === "easy"){ total = 16; cols = 4; }
+    else if(level === "medium"){ total = 24; cols = 6; }
+    else{ total = 36; cols = 6; }
 
     cards = shuffle(getSymbols(total));
 
     let grid = document.getElementById("grid");
-    grid.style.gridTemplateColumns = `repeat(${cols}, 70px)`; // ✅ FIX
+    grid.style.gridTemplateColumns = `repeat(${cols}, 70px)`;
     grid.innerHTML="";
 
     cards.forEach((sym)=>{
@@ -218,7 +222,7 @@ function startTimer(){
 
 function flip(card,sym){
 
-    playBeep(600,100); // 🔊 always
+    playBeep(600,100);
 
     if(lock || card.innerText!=="") return;
 
@@ -269,10 +273,58 @@ function checkWin(){
 
         playBeep(1200,400);
 
+        saveScore(score, time);
+
         showPopup("🎉 You Win! Score: "+score+" | Time: "+time+"s");
     }
 }
 
+// 🏆 LEADERBOARD
+function saveScore(score, time){
+    let name = prompt("Enter your name:");
+    if(!name) return;
+
+    let data = JSON.parse(localStorage.getItem("leaderboard")) || [];
+
+    data.push({name, score, time});
+
+    data.sort((a,b)=>{
+        if(b.score === a.score){
+            return a.time - b.time;
+        }
+        return b.score - a.score;
+    });
+
+    data = data.slice(0,10);
+
+    localStorage.setItem("leaderboard", JSON.stringify(data));
+}
+
+function openLeaderboard(){
+    let data = JSON.parse(localStorage.getItem("leaderboard")) || [];
+    let list = document.getElementById("leaderboardList");
+
+    list.innerHTML = "";
+
+    if(data.length === 0){
+        list.innerHTML = "<p>No scores yet</p>";
+    }
+
+    data.forEach((item, index)=>{
+        let div = document.createElement("div");
+        div.className = "leader-item";
+        div.innerText = `${index+1}. ${item.name} - ${item.score} pts (${item.time}s)`;
+        list.appendChild(div);
+    });
+
+    document.getElementById("leaderboardPopup").style.display="flex";
+}
+
+function closeLeaderboard(){
+    document.getElementById("leaderboardPopup").style.display="none";
+}
+
+// POPUP
 function showPopup(txt){
     document.getElementById("result").innerText=txt;
     document.getElementById("popup").style.display="flex";
