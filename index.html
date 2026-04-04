@@ -87,6 +87,10 @@ button {
     border-radius:8px;
     margin:5px 0;
 }
+    #installBtn {
+    background: #4caf50;
+    color: white;
+}
 </style>
 </head>
 
@@ -104,6 +108,7 @@ button {
 <button onclick="startWithAnimation()">Start</button>
 <button onclick="resetGame()">Reset</button>
 <button onclick="openLeaderboard()">Leaderboard</button>
+    <button id="installBtn" style="display:none;">📱 Install App</button>
 </div>
 
 <div>
@@ -146,6 +151,37 @@ button {
 </div>
 
 <script>
+    let deferredPrompt;
+
+// install ready হলে trigger হবে
+window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault(); // auto popup বন্ধ
+
+    deferredPrompt = e;
+
+    // button show
+    document.getElementById("installBtn").style.display = "inline-block";
+});
+
+// button click করলে install popup show
+document.getElementById("installBtn").addEventListener("click", async () => {
+
+    if (!deferredPrompt) return;
+
+    deferredPrompt.prompt();
+
+    const result = await deferredPrompt.userChoice;
+
+    if (result.outcome === "accepted") {
+        console.log("User installed");
+    } else {
+        console.log("User cancelled");
+    }
+
+    deferredPrompt = null;
+
+    document.getElementById("installBtn").style.display = "none";
+});
 
 // 🔊 SOUND FIX
 let audioCtx = new (window.AudioContext || window.webkitAudioContext)();
